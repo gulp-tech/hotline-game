@@ -1,0 +1,6 @@
+name: PhoenixSnow
+version: 1.0.0
+main: pe.phoenix.snow.PhoenixSnow
+api: ["3.0.0"]
+load: POSTWORLD
+description: Native snow and a vanilla particle fallback for the Phoenix winter map.
