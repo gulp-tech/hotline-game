@@ -18,6 +18,34 @@ def _shade(c, f):
     return tuple(max(0, min(255, int(v * f))) for v in c)
 
 
+# how much of a block's cell the visible top actually fills
+PARTIAL = [
+    ('snow_layer', 0.16),
+    ('_carpet', 0.10),
+    ('_slab', 0.50),
+    ('_bed', 0.56),
+    ('cluster', 0.45),
+    ('amethyst_bud', 0.40),
+    ('chain', 0.90),
+    ('_pane', 0.95),
+    ('lantern', 0.55),
+    ('candle', 0.25),
+    ('short_grass', 0.30),
+    ('_sign', 0.95),
+]
+
+
+def top_height(name):
+    """Fraction of the cell a block visually occupies, 1.0 for a full cube."""
+    if not name:
+        return 1.0
+    n = name.replace('minecraft:', '')
+    for suffix, h in PARTIAL:
+        if n.endswith(suffix) or suffix.strip('_') in n:
+            return h
+    return 1.0
+
+
 def iso(path, x0, x1, z0, z1, ytop=90, ybot=74, scale=1.0,
         out='/tmp/iso.png', extra=None):
     world = W.World(path)
@@ -57,10 +85,20 @@ def iso(path, x0, x1, z0, z1, ytop=90, ybot=74, scale=1.0,
                 H_px / 2 + sy * 8 * scale)
 
     def top_of(x, z):
-        return tops[(x, z)][0] if (x, z) in tops else ybot
+        if (x, z) not in tops:
+            return ybot
+        y, nm = tops[(x, z)]
+        return y + (top_height(nm) - 1.0)
 
+    # painter's algorithm: draw the far cells first.  Every cell contributes a
+    # cube at its own height, so a cell is 'behind' another when it is further
+    # along (+x +z) and lower down - sorting by that key keeps occlusions right.
+    def depth_key(k):
+        x, z = k
+        y = tops[k][0]
+        return (-(x + z), y, x)
     order = sorted([k for k in tops if x0 <= k[0] <= x1 and z0 <= k[1] <= z1],
-                   key=lambda k: (k[0] + k[1], k[1], tops[k][0]))
+                   key=depth_key)
     for (x, z) in order:
         y, name = tops[(x, z)]
         c = render.color_for(name, {})
@@ -71,21 +109,26 @@ def iso(path, x0, x1, z0, z1, ytop=90, ybot=74, scale=1.0,
         floor_y = min(top_of(x - 1, z), top_of(x + 1, z),
                       top_of(x, z - 1), top_of(x, z + 1))
         floor_y = max(min(floor_y, y), y - 6)
+        floor_y = int(math.floor(floor_y))
         for yy in range(y, floor_y - 1, -1):
             base = world.block(x, yy, z)
             cb = c
             if base and base[0] != 'minecraft:air':
                 cb = render.color_for(base[0], {}) or c
+            # the topmost block of a column may be partial: a slab, a snow
+            # layer or a crystal only fills part of the cell
+            hh = top_height(name) if yy == y else 1.0
+            topY = yy + hh
             # top face
-            p = [project(x - 0.5, yy + 1, z - 0.5), project(x + 0.5, yy + 1, z - 0.5),
-                 project(x + 0.5, yy + 1, z + 0.5), project(x - 0.5, yy + 1, z + 0.5)]
+            p = [project(x - 0.5, topY, z - 0.5), project(x + 0.5, topY, z - 0.5),
+                 project(x + 0.5, topY, z + 0.5), project(x - 0.5, topY, z + 0.5)]
             d.polygon(p, fill=_shade(cb, 1.12))
             # left (west) face
-            p = [project(x - 0.5, yy + 1, z - 0.5), project(x - 0.5, yy + 1, z + 0.5),
+            p = [project(x - 0.5, topY, z - 0.5), project(x - 0.5, topY, z + 0.5),
                  project(x - 0.5, yy, z + 0.5), project(x - 0.5, yy, z - 0.5)]
             d.polygon(p, fill=_shade(cb, 0.78))
             # right (south) face
-            p = [project(x + 0.5, yy + 1, z + 0.5), project(x - 0.5, yy + 1, z + 0.5),
+            p = [project(x + 0.5, topY, z + 0.5), project(x - 0.5, topY, z + 0.5),
                  project(x - 0.5, yy, z + 0.5), project(x + 0.5, yy, z + 0.5)]
             d.polygon(p, fill=_shade(cb, 0.62))
 

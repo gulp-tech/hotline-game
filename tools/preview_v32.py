@@ -30,9 +30,10 @@ def fit(img, w, h):
 
 
 def main(world='/tmp/v36'):
+    from plan import plan
     top, bot = '/tmp/iso_cases.png', '/tmp/iso_portal.png'
-    iso(world, -23, -1, -5, 9, ytop=86, ybot=74, scale=3.0, out=top)
-    iso(world, -43, -30, 46, 60, ytop=84, ybot=72, scale=3.0, out=bot)
+    plan(world, -23, 0, -5, 10, cell=40, out=top)
+    plan(world, -43, -30, 47, 61, cell=40, out=bot)
 
     img = Image.new('RGB', (W, H), BG)
     d = ImageDraw.Draw(img)
@@ -40,8 +41,8 @@ def main(world='/tmp/v36'):
     fr = ImageFont.truetype(FONT_R, 20)
     fcap = ImageFont.truetype(FONT_B, 22)
 
-    d.text((PAD, 22), 'KUBIX PE  /  WESTERN PVP  ·  V32', font=fb, fill=ACCENT)
-    d.text((PAD, 74), 'Площадка кейсов и рабочий портал в Энд  ·  Minecraft Bedrock / PowerNukkitX',
+    d.text((PAD, 22), 'KUBIX PE  /  WESTERN PVP  ·  V33', font=fb, fill=ACCENT)
+    d.text((PAD, 74), 'Площадка кейсов и портал в Энд  ·  зимний спавн · Minecraft Bedrock / PowerNukkitX',
            font=fr, fill=MUTED)
 
     cw = (W - PAD * 3) // 2
@@ -49,10 +50,10 @@ def main(world='/tmp/v36'):
     y1 = 112
 
     for i, (path, title, cap) in enumerate([
-        (top, '01  Площадка кейсов  ·  X −19…−5   Z −1…4',
-         'Низкий деревянный подиум, широкие ступени,\nодин центральный пьедестал под кейс'),
+        (top, '01  Площадка кейсов  ·  X −18…−4   Z 0…5',
+         'Утопленный каменный двор, ступени по периметру,\nпьедестал с аметистом и четыре малых пьедестала'),
         (bot, '02  Портал в Энд  ·  X −40…−33   Z 50…57',
-         'Утопленная каменная площадка, фиолетовая рамка,\n4×4 рабочий портал в измерение Энда'),
+         'Утопленная площадка, пурпурная рамка с фонарями,\n4×4 рабочий портал в измерение Энда'),
     ]):
         x = PAD + i * (cw + PAD)
         d.rounded_rectangle([x - 2, y1 - 2, x + cw + 2, y1 + ch + 2], 8, fill=CARD)
