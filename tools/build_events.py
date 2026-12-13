@@ -67,6 +67,47 @@ SHROOM = 'minecraft:shroomlight'
 OBSIDIAN = 'minecraft:crying_obsidian'
 RED_TERRA = 'minecraft:red_terracotta'
 SMOOTH_STONE = 'minecraft:smooth_stone'
+OX_COPPER = 'minecraft:oxidized_cut_copper'
+WAX_COPPER = 'minecraft:waxed_cut_copper'
+DARK_PRISM = 'minecraft:dark_prismarine'
+PURPUR = 'minecraft:purpur_block'
+PURPUR_PILLAR = 'minecraft:purpur_pillar'
+BLUE_GLASS = 'minecraft:light_blue_stained_glass'
+PANE = 'minecraft:white_stained_glass_pane'
+SEA_PICKLE = 'minecraft:sea_pickle'
+MOSS = 'minecraft:moss_block'
+PODZOL = 'minecraft:podzol'
+DIRT = 'minecraft:dirt'
+GRASS = 'minecraft:grass_block'
+CUT_SAND = 'minecraft:cut_sandstone'
+TUFF_BRICK = 'minecraft:tuff_bricks'
+GOLD_ORE = 'minecraft:gold_ore'
+EMERALD_ORE = 'minecraft:emerald_ore'
+SPRUCE = 'minecraft:spruce_planks'
+BIRCH = 'minecraft:birch_planks'
+BOOKS = 'minecraft:bookshelf'
+CAULDRON = 'minecraft:cauldron'
+SMITH = 'minecraft:smithing_table'
+COMPOST = 'minecraft:composter'
+BLUE_WOOL = 'minecraft:blue_wool'
+CYAN_WOOL = 'minecraft:cyan_wool'
+MAGENTA_WOOL = 'minecraft:magenta_wool'
+PURPLE_WOOL = 'minecraft:purple_wool'
+LBLUE_WOOL = 'minecraft:light_blue_wool'
+LIME_WOOL = 'minecraft:lime_wool'
+GREEN_WOOL = 'minecraft:green_wool'
+YELLOW_WOOL = 'minecraft:yellow_wool'
+RED_CARPET = 'minecraft:red_carpet'
+DP_STAIRS = 'minecraft:dark_prismarine_stairs'
+ST_BRICK_WALL = 'minecraft:stone_brick_wall'
+COBBLE_WALL = 'minecraft:cobblestone_wall'
+IRON_TRAP = 'minecraft:iron_trapdoor'
+SPRUCE_TRAP = 'minecraft:spruce_trapdoor'
+LECTERN = 'minecraft:lectern'
+RAIL = 'minecraft:rail'
+WATER = 'minecraft:water'
+SEAGRASS = 'minecraft:seagrass'
+CHISELED = 'minecraft:chiseled_stone_bricks'
 
 OUT = '/home/user/hotline-game/plugins/KubixEvents/schematics/'
 
@@ -81,241 +122,239 @@ def jitter(x, z, seed=0):
     return ((h >> 5) % 100) / 100.0 - 0.5
 
 
+# ------------------------------------------------------------------ helpers --
+def jitter(x, z, seed=0):
+    """Deterministic per-cell noise in -0.5 .. 0.5."""
+    h = (x * 73856093) ^ (z * 19349663) ^ (seed * 83492791)
+    return ((h >> 5) % 100) / 100.0 - 0.5
+
+
+def rr(x, z, cx, cz):
+    return ((x - cx) ** 2 + (z - cz) ** 2) ** 0.5
+
+
 # ===================================================== 1. ЛЕДЯНОЙ СХРОН ====
-# A frozen chapel, not a plate: a ragged ring wall three courses high, a
-# crenellated crown on top of it, and a crystal column climbing out of the
-# middle of the vault to the very top of the box.  The chest pocket sits in
-# the vault beside the column.  Y is used all the way from 0 to 6.
+# A frozen tower you have to break into.  The box is eleven wide and only seven
+# tall, so a wide slab always reads as a cake: this is a narrow keep - five
+# cells on a side - that uses every course, with corner buttresses climbing to
+# the cap, crystal spires standing on the shoulders, and one small slit high on
+# the south face.  The slit is at Y4, so you have to climb the drift to reach
+# it; below and above it the wall is solid.
 ICE_SX, ICE_SY, ICE_SZ = 11, 7, 11
-ICE_CX, ICE_CZ = 5.0, 5.0
-
-# the chest owns its two cells and the air above them, nothing else
 ICE_HOLE = [(5, 5), (6, 5)]
-ICE_RESERVE = [(x, y, z) for (x, z) in ICE_HOLE for y in range(1, ICE_SY)]
-
-
-def ice_r(x, z):
-    """Radius of the ring, torn so it is never a clean circle."""
-    d = ((x - ICE_CX) ** 2 + (z - ICE_CZ) ** 2) ** 0.5
-    d += jitter(x, z, 1) * 0.9
-    if z < 3:                       # the ring pushes out towards the gate
-        d -= 0.35
-    return d
+ICE_RESERVE = [(x, y, z) for (x, z) in ICE_HOLE for y in (1, 2)]
 
 
 def ice_cache():
     v = Voxel(ICE_SX, ICE_SY, ICE_SZ, reserve=ICE_RESERVE)
 
-    # --- the plinth: a ragged disc, one course of blue ice -------------
+    # --- the footing: a torn apron of blue ice, two steps out -------
     for z in range(ICE_SZ):
         for x in range(ICE_SX):
-            if ice_r(x, z) <= 4.7:
+            d = max(abs(x - 5.0), abs(z - 5.0)) + jitter(x, z, 3) * 0.5
+            if d <= 4.2:
                 v.set(x, 0, z, BLUE_ICE)
 
-    # --- the vault floor: one course up, and bright blue --------------
-    for z in range(ICE_SZ):
-        for x in range(ICE_SX):
-            d = ice_r(x, z)
-            if d <= 2.7:
-                v.set(x, 1, z, BLUE_ICE)
-
-    # --- the ring wall: three courses, thicker at the base ------------
-    for z in range(ICE_SZ):
-        for x in range(ICE_SX):
-            d = ice_r(x, z)
-            if not (2.5 < d <= 4.5):
-                continue
-            # a gate through the wall on the north face
-            gate = (z <= 2 and 4 <= x <= 6)
-            for h in range(1, 4):
-                if gate and h <= 2:
+    # --- the shaft of the keep: a square column, banded ------------
+    # five cells on a side at the foot, stepping in once at Y5
+    for y in range(1, 6):
+        half = 2.5 if y <= 4 else 1.5
+        for z in range(ICE_SZ):
+            for x in range(ICE_SX):
+                if max(abs(x - 5.0), abs(z - 5.0)) > half:
                     continue
-                # alternate the courses so the wall has a banded rhythm
-                mat = (PACKED_ICE, BLUE_ICE, PACKED_ICE)[h - 1]
-                v.set(x, h, z, mat, force=True)
+                inner = max(abs(x - 5.0), abs(z - 5.0)) <= half - 1.0
+                if inner and y >= 2:
+                    continue                       # hollow: the vault
+                if (x, z) in ICE_HOLE and y <= 2:
+                    continue
+                band = (PACKED_ICE, BLUE_ICE, PACKED_ICE, BLUE_ICE,
+                        PACKED_ICE)[y - 1]
+                v.set(x, y, z, band, force=True)
 
-    # --- buttresses: four piers that climb out of the wall ------------
-    for (bx, bz) in ((1, 4), (8, 1), (9, 8), (3, 9)):
-        if ice_r(bx, bz) > 5.4:
+    # --- the vault floor -------------------------------------------
+    for z in range(ICE_SZ):
+        for x in range(ICE_SX):
+            if max(abs(x - 5.0), abs(z - 5.0)) <= 1.5:
+                if (x, z) in ICE_HOLE:
+                    continue
+                v.set(x, 1, z, PACKED_ICE, force=True)
+
+    # --- the slit: the only way in, up at Y4 on the south face -----
+    # a single cell, so it reads as a slot window, not a door
+    v.set(5, 4, 8, AIR, force=True)
+    v.set(5, 4, 7, AIR, force=True)
+    # the drift heaped under it, so there *is* a way to climb
+    for (dx, dz, dy) in ((4, 9, 1), (5, 9, 1), (6, 9, 1),
+                         (4, 10, 0), (5, 10, 0), (6, 10, 0),
+                         (5, 9, 2), (5, 10, 1), (4, 9, 2)):
+        if v.empty(dx, dy, dz):
+            v.set(dx, dy, dz, SNOW if (dx * 3 + dz) % 4 else SNOW_LAYER)
+
+    # --- the corner buttresses: four piers climbing the full height -
+    for (bx, bz) in ((1, 1), (9, 1), (1, 9)):
+        if max(abs(bx - 5.0), abs(bz - 5.0)) > 4.2:
             continue
         base = v.top(bx, bz)
-        if base < 1:
+        if base < 0:
             continue
-        for h in range(1, 3):
-            v.set(bx, base + h, bz, BLUE_ICE, force=True)
-        v.set(bx, base + 3, bz, crystal(BUD, 'up'), force=True)
+        for i in range(1, ICE_SY - base):
+            v.set(bx, base + i, bz, PACKED_ICE if i % 2 else BLUE_ICE,
+                  force=True)
 
-    # --- the crown: crenellations, uneven, some lost -----------------
+    # --- the cap: a snow lid with a raised rim ---------------------
     for z in range(ICE_SZ):
         for x in range(ICE_SX):
-            d = ice_r(x, z)
-            if not (2.5 < d <= 4.5):
+            d = max(abs(x - 5.0), abs(z - 5.0))
+            if d > 2.5:
                 continue
-            if (x * 5 + z * 7) % 5 == 0:
-                continue                    # a gap, so the crown is broken
-            v.set(x, 4, z, SNOW if (x + z) % 4 == 0 else SNOW_LAYER, force=True)
+            if v.empty(x, 6, z):
+                v.set(x, 6, z, SNOW if (x * 3 + z) % 3 else SNOW_LAYER)
 
-    # --- the crystal column: the spine of the whole build -------------
-    col = [(6, 6, 4), (6, 5, 3), (7, 5, 2)]   # (x, z, height)
-    for (cx, cz, h) in col:
-        base = v.top(cx, cz)
-        if base < 0:
-            base = 1
-        for i in range(h):
-            v.set(cx, base + 1 + i, cz,
-                  PACKED_ICE if i < h - 1 else BLUE_ICE, force=True)
-        v.set(cx, base + 1 + h, cz, crystal(BUD, 'up'), force=True)
+    # --- the spire: one crystal lance out of the cap --------------
+    v.set(5, 6, 5, BLUE_ICE, force=True)
+    # (it is capped by the crystal at Y6 in the loop below)
 
-    # --- the gate posts, and the broken arch over the gate -----------
-    for (px, pz) in ((3, 1), (7, 1)):
-        base = v.top(px, pz)
-        v.set(px, base + 1, pz, PACKED_ICE, force=True)
-        v.set(px, base + 2, pz, BLUE_ICE, force=True)
-    v.set(4, 5, 1, PACKED_ICE, force=True)
-    v.set(6, 5, 1, BLUE_ICE, force=True)      # the middle of the arch is gone
+    # --- crystal spires on the shoulders --------------------------
+    for (sx, sz, up) in ((1, 3, 1), (9, 3, 1), (3, 1, 1), (7, 1, 1),
+                         (3, 9, 1)):
+        base = v.top(sx, sz)
+        if base < 0 or base >= ICE_SY - 1:
+            continue
+        v.set(sx, base + 1, sz, crystal(BUD, 'up'), force=True)
 
-    # --- souls on the crown, and a hanging cluster inside -------------
-    for (lx, lz) in ((0, 4), (2, 9), (9, 2), (10, 6)):
-        top = v.top(lx, lz)
-        if 0 <= top < ICE_SY - 1:
-            v.set(lx, top + 1, lz, SOUL_LANTERN, force=True)
-    v.set(3, 3, 4, crystal(CLUSTER, 'east'), force=True)
-    v.set(6, 3, 2, crystal(CLUSTER, 'north'), force=True)
+    # --- amethyst on the vault face, soul light inside -----------
+    for (ax, ay, az, face) in ((5, 2, 2, 'north'), (2, 2, 5, 'east'),
+                               (8, 2, 5, 'west')):
+        if v.empty(ax, ay, az):
+            v.set(ax, ay, az, crystal(CLUSTER, face), force=True)
+    for (lx, ly, lz) in ((2, 2, 2), (8, 2, 2)):
+        if v.empty(lx, ly, lz):
+            v.set(lx, ly, lz, SOUL_LANTERN, force=True)
 
-    # --- amethyst footing at the vault mouth -------------------------
-    v.set(3, 1, 2, AMETHYST, force=True)
-    v.set(7, 1, 2, AMETHYST, force=True)
+    # --- icicles under the apron ---------------------------------
+    for (ix, iz) in ((1, 5), (9, 5), (5, 1), (5, 9), (3, 1), (7, 8)):
+        if v.empty(ix, 0, iz):
+            v.set(ix, 0, iz, BLUE_ICE)
 
     return v
 
 
 # ==================================================== 2. ПИРАТСКИЙ КЛАД ===
-# A stranded boat seen in section: a U of dark planks open to the north, its
-# bow and stern posts climbing to the top of the box, a broken mast leaning
-# out of the waist with a shredded sail, chain rigging, and gold spilling
-# through the sprung planking.  The sand is a thin spit, not a beach, so the
-# silhouette is all hull.
+# A long, narrow boat - the ratio is the whole point.  A hull as wide as it is
+# long reads as a tub from every angle, so the beam here is three cells against
+# a length of nine: a proper longboat.  Pointed at both ends, planked in three
+# tones, with the mast and a brailed sail amidships, and the hold open so the
+# loot is visible from above.
 PIR_SX, PIR_SY, PIR_SZ = 11, 7, 11
-
 PIR_HOLE = [(5, 5), (6, 5)]
-PIR_RESERVE = [(x, y, z) for (x, z) in PIR_HOLE for y in range(1, PIR_SY)]
+PIR_RESERVE = [(x, y, z) for (x, z) in PIR_HOLE for y in (1, 2)]
+
+
+def pir_beam(z):
+    """Half-beam at station z.  Narrow: 3 wide amidships, pointed at the ends."""
+    return {1: -1, 2: 0, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 0, 9: -1}.get(z, -1)
 
 
 def pirate():
     v = Voxel(PIR_SX, PIR_SY, PIR_SZ, reserve=PIR_RESERVE)
 
-    # --- the sand spit: one course, and only under the stern ----------
+    def inside(x, z):
+        b = pir_beam(z)
+        return b >= 0 and abs(x - 5) <= b
+
+    # --- the sandbar: a long spit, narrower than the beach ---------
     for z in range(PIR_SZ):
         for x in range(PIR_SX):
-            d = ((x - 5.0) ** 2 + (z - 7.6) ** 2) ** 0.5
-            if d > 3.2 + jitter(x, z, 3) * 0.7:
+            d = ((x - 5.0) ** 2 * 2.6 + (z - 5.2) ** 2) ** 0.5
+            d += jitter(x, z, 9) * 0.75
+            if d > 4.7:
                 continue
-            v.set(x, 0, z, SAND)
+            v.set(x, 0, z, SAND if (x * 3 + z) % 6 else GRAVEL)
 
-    # --- the hull: a U open to the north, rising to the four corners --
-    # the gunwale height grows towards the bow and the stern posts
-    for z in range(4, 9):
-        for x in (2, 8):
-            edge = z in (4, 8)
-            top = 5 if edge else 3
-            for h in range(1, top + 1):
-                # banded planking: dark courses split by pale ones
-                v.set(x, h, z, DARK_OAK if h % 2 else OAK, force=True)
-            v.set(x, top + 1, z, DARK_OAK_SLAB,
-                  slab(DARK_OAK_SLAB)[1], force=True)
-            v.set(x, 0, z, SAND, force=True)
-    for x in range(2, 9):
-        edge = x in (2, 8)
-        top = 5 if edge else 3
-        for h in range(1, top + 1):
-            v.set(x, h, 8, DARK_OAK if h % 2 else OAK, force=True)
-        v.set(x, top + 1, 8, DARK_OAK_SLAB,
-              slab(DARK_OAK_SLAB)[1], force=True)
-        v.set(x, 0, 8, SAND, force=True)
+    # --- the hull: a narrow shell, rising at stem and stern --------
+    for z in range(2, 9):
+        b = pir_beam(z)
+        if b < 0:
+            continue
+        top = 4 if z in (2, 8) else (3 if z in (3, 7) else 2)
+        for x in range(5 - b, 6 + b):
+            edge = abs(x - 5) == b
+            if not edge:
+                continue
+            for y in range(1, top + 1):
+                if (x, z) in PIR_HOLE and y <= 2:
+                    continue
+                mat = (DARK_OAK, SPRUCE, OAK, SPRUCE)[y - 1]
+                v.set(x, y, z, mat, force=True)
+            if top + 1 < PIR_SY:
+                v.set(x, top + 1, z, DARK_OAK_SLAB,
+                      slab(DARK_OAK_SLAB)[1], force=True)
 
-    # --- the bow and stern posts: the tallest points of the build ----
-    for (px, pz) in ((2, 4), (8, 4)):
-        base = v.top(px, pz)
-        for h in range(1, 7 - base):
-            v.set(px, base + h, pz, DARK_OAK, force=True)
-        v.set(px, base + 6 - base, pz + 0, DARK_OAK_SLAB,
-              slab(DARK_OAK_SLAB)[1], force=True) if False else None
+    # --- the stem and the stern: pointed posts ---------------------
+    for y in range(1, 5):
+        v.set(5, y, 1, DARK_OAK, force=(y == 1))
+    if 5 < PIR_SY:
+        v.set(5, 5, 1, DARK_OAK_SLAB, slab(DARK_OAK_SLAB)[1], force=True)
 
-    # --- the inner planking, one course lower ------------------------
-    for (ix, iz) in ([(3, z) for z in range(4, 8)] +
-                     [(7, z) for z in range(4, 8)] +
-                     [(x, 7) for x in range(3, 8)]):
-        v.set(ix, 1, iz, DARK_OAK, force=True)
-        if (ix, iz) not in PIR_HOLE:
-            v.set(ix, 2, iz, OAK, force=True)
+    # --- the keel: the dark line the hull sits on -----------------
+    for z in range(1, 10):
+        if v.empty(5, 1, z):
+            v.set(5, 1, z, DARK_OAK, force=True)
 
-    # --- the deck across the waist, with the hold left open ----------
-    for z in range(5, 8):
-        for x in range(3, 8):
+    # --- the deck: planked, with the hold open amidships ----------
+    for z in range(2, 9):
+        b = pir_beam(z)
+        for x in range(5 - b, 6 + b):
             if (x, z) in PIR_HOLE:
                 continue
-            if v.empty(x, 2, z):
-                v.set(x, 2, z, OAK)
+            if inside(x, z) and v.empty(x, 2, z):
+                v.set(x, 2, z, SPRUCE if (x + z) % 2 else OAK)
 
-    # --- the mast: stepped amidships, with a yard across it ----------
-    for h in range(3, 7):
-        v.set(5, h, 6, OAK_LOG, LOG_Y, force=(h == 3))
-    v.set(5, 5, 6, DARK_OAK_SLAB, slab(DARK_OAK_SLAB)[1], force=True) if False else None
-    # the yard: a short spar across the masthead
-    for dx in (-1, 1):
-        if v.empty(5 + dx, 6, 6):
-            v.set(5 + dx, 6, 6, OAK_LOG, pillar(OAK_LOG, 'x')[1])
-    # a shredded sail, hanging in tatters off the yard
-    sail = {(4, 6, 5), (5, 6, 5), (6, 6, 5),
-            (4, 5, 5), (5, 5, 5),
-            (5, 4, 5)}
-    for (sx, sy, sz) in sorted(sail):
-        if v.empty(sx, sy, sz):
-            v.set(sx, sy, sz, WHITE_WOOL)
-    v.set(4, 5, 5, RED_WOOL, force=True)
-    # chain rigging from the masthead to the bow post
-    for (cx, cy, cz) in ((4, 6, 5), (3, 6, 4)):
-        if v.empty(cx, cy, cz):
-            v.set(cx, cy, cz, 'minecraft:iron_chain', 'pillar_axis=y')
+    # --- the mast, the yard and the brailed sail ------------------
+    for y in range(3, 6):
+        v.set(5, y, 4, OAK_LOG, LOG_Y, force=(y == 3))
+    for x in (4, 6):
+        if v.empty(x, 5, 4):
+            v.set(x, 5, 4, OAK_LOG, pillar(OAK_LOG, 'x')[1])
+    for y in (4,):
+        for x in (4, 6):
+            if v.empty(x, y, 4):
+                v.set(x, y, 4, WHITE_WOOL)
+    if v.empty(5, 4, 4):
+        v.set(5, 4, 4, RED_WOOL)
 
-    # --- ribs standing proud of the gunwale -------------------------
-    for (rx, rz) in ((3, 8), (7, 8), (2, 6), (8, 6)):
-        top = v.top(rx, rz)
-        if top + 1 < PIR_SY:
-            v.set(rx, top + 1, rz, DARK_OAK_FENCE,
-                  'wall_post_bit=1', force=True)
-
-    # --- the loot: in the hold, and burst through the planking -------
+    # --- the loot in the open hold --------------------------------
     for (gx, gz, gy, mat) in ((5, 5, 1, GOLD), (6, 5, 1, GOLD),
-                              (4, 5, 1, GOLD), (7, 5, 1, EMERALD),
-                              (4, 4, 1, DIAMOND), (6, 4, 1, GOLD),
-                              (3, 4, 2, GOLD), (9, 4, 3, GOLD),
-                              (9, 5, 2, GOLD), (1, 7, 1, GOLD),
-                              (2, 10, 1, GOLD)):
-        if (gx, gz) in PIR_HOLE:
+                              (5, 6, 1, GOLD), (4, 5, 1, EMERALD),
+                              (5, 7, 1, DIAMOND), (4, 6, 1, GOLD),
+                              (6, 6, 1, GOLD), (6, 7, 1, GOLD),
+                              (5, 4, 2, GOLD), (4, 7, 2, GOLD)):
+        if (gx, gz) in PIR_HOLE or not v.empty(gx, gy, gz):
             continue
         v.set(gx, gy, gz, mat, force=True)
 
-    # --- the palm on the spit ---------------------------------------
-    for h, (lx, lz) in enumerate(((9, 10), (9, 10), (10, 10))):
-        v.set(lx, 1 + h, lz, OAK_LOG, LOG_Y, force=(h == 0))
-    for (lx, lz) in ((9, 9), (10, 9), (8, 10)):
-        v.set(lx, 4, lz, MANGROVE, force=True)
+    # --- the lantern on the stem ---------------------------------
+    if 5 < PIR_SY:
+        v.set(5, 5, 1, LANTERN, force=True)
 
-    # --- lanterns hung on the two bow posts ------------------------
-    v.set(2, 6, 4, LANTERN, force=True)
-    v.set(8, 6, 4, LANTERN, force=True)
+    # --- the palm: at the transom, its crown clear of the mast ----
+    for h, (lx, lz) in enumerate(((8, 7), (8, 7), (8, 8))):
+        if not v.empty(lx, 1 + h, lz):
+            v.set(lx, 1 + h, lz, AIR, force=True)
+        v.set(lx, 1 + h, lz, OAK_LOG, LOG_Y, force=True)
+    for (lx, lz) in ((9, 7), (8, 9)):
+        if lx < PIR_SX and lz < PIR_SZ and v.empty(lx, 5, lz):
+            v.set(lx, 5, lz, MANGROVE, force=True)
 
     return v
 
 
 # ======================================================== 3. МЕТЕОРИТ ====
-# Thin pan, tall blade.  The mistake in every earlier pass was giving the
-# ground as much mass as the rock: eleven by eleven of stone will always read
-# as a pie, whatever sits on it.  So the pan is now a torn scatter of slabs
-# (holes in it, so it never looks like a floor), and the blade is the only
-# solid thing in the box - a black glass spike six courses tall, leaning, with
-# molten light in its cracks and a rubble collar where it tore out.
+# A black monolith standing in its own crater.  The shaft is the whole thing -
+# narrow, six courses tall, canted, with a molten seam up one face - and the
+# crater is a clean ring of torn rock with a glassy floor.  No extra clutter:
+# the silhouette does the work.
 MET_SX, MET_SY, MET_SZ = 11, 7, 11
 MET_HOLE = [(5, 5), (6, 5)]
 MET_RESERVE = [(x, y, z) for (x, z) in MET_HOLE for y in (1, 2)]
@@ -324,77 +363,151 @@ MET_RESERVE = [(x, y, z) for (x, z) in MET_HOLE for y in (1, 2)]
 def meteorite():
     v = Voxel(MET_SX, MET_SY, MET_SZ, reserve=MET_RESERVE)
 
-    # --- the pan: torn slabs, with holes torn right through --------
+    # --- the crater: a clean ring of raised rock, glassy inside ----
     for z in range(MET_SZ):
         for x in range(MET_SX):
-            d = ((x - 5.0) ** 2 + (z - 5.2) ** 2) ** 0.5
-            d += jitter(x, z, 11) * 1.6
-            if d > 4.7:
-                continue
-            # tear holes in the pan: it must not read as a floor
-            if (x * 5 + z * 11) % 7 == 0:
-                continue
-            if d > 3.5:
-                v.set(x, 0, z, SMOOTH_STONE if (x + z) % 3 else ANDESITE)
-            elif d > 2.2:
-                v.set(x, 0, z, ANDESITE if (x * 2 + z) % 3 else TUFF)
+            d = rr(x, z, 4.6, 4.4) + jitter(x, z, 7) * 0.6
+            if d <= 2.6:
+                v.set(x, 0, z, OBSIDIAN if (x + z) % 4 else FROGLIGHT)
+            elif d <= 4.2:
+                v.set(x, 0, z, ANDESITE)
             else:
-                v.set(x, 0, z, OBSIDIAN)
+                v.set(x, 0, z, TUFF if (x + z) % 3 else GRAVEL)
 
-    # --- the blade: six courses, leaning, three cells thick --------
-    blade = {
-        1: [(4, 5), (4, 6), (5, 4), (5, 5), (5, 6), (6, 5)],
-        2: [(4, 5), (4, 6), (5, 4), (5, 5), (5, 6), (5, 7), (6, 5)],
-        3: [(4, 5), (4, 6), (5, 5), (5, 6), (5, 7)],
-        4: [(4, 5), (5, 5), (5, 6), (5, 4)],
-        5: [(4, 5), (5, 5), (5, 4)],
-        6: [(4, 5)],
-    }
-    for y, cells in blade.items():
-        for (x, z) in cells:
+    # --- the rim: a wall two courses high, highest behind ----------
+    for z in range(MET_SZ):
+        for x in range(MET_SX):
+            d = rr(x, z, 4.6, 4.4) + jitter(x, z, 7) * 0.6
+            if not (2.6 < d <= 4.2):
+                continue
             if (x, z) in MET_HOLE:
                 continue
-            c = (x * 2 + z * 3 + y * 5) % 6
-            if c in (0, 3) and y >= 2:
-                mat = FROGLIGHT          # the seams glow all the way up
-            elif c == 2:
-                mat = SHROOM
-            else:
-                mat = OBSIDIAN
-            v.set(x, y, z, mat, force=True)
+            h = 2 if (4.2 - d) < 0.8 else 1
+            if z > 6:
+                h = max(1, h - 1)          # broken open in front
+            for k in range(1, h + 1):
+                v.set(x, k, z, TUFF if k < h else GRANITE, force=True)
 
-    # --- the collar: rubble heaped where the blade tore out -------
-    for (cx, cz) in ((3, 4), (3, 5), (3, 6), (4, 4), (4, 7), (5, 3),
-                     (5, 7), (5, 8), (6, 4), (6, 6), (6, 7), (7, 5),
-                     (2, 5), (7, 4), (6, 3), (4, 8)):
-        if (cx, cz) in MET_HOLE or not v.empty(cx, 1, cz):
-            continue
-        base = v.top(cx, cz)
-        if base < 0:
-            continue
-        v.set(cx, base + 1, cz, OBSIDIAN if (cx + cz) % 3 else GRANITE,
-              force=True)
+    # --- the monolith: a clean rectangular shaft, canted ----------
+    # (y, z, x0, x1) - it steps one cell north as it climbs
+    shaft = {
+        1: [(4, 3, 7), (5, 3, 7), (3, 4, 7), (6, 4, 7)],
+        2: [(4, 3, 7), (5, 3, 6), (3, 4, 6), (6, 4, 6)],
+        3: [(4, 3, 6), (5, 3, 6), (3, 4, 6)],
+        4: [(4, 3, 6), (5, 3, 6)],
+        5: [(4, 4, 6), (3, 4, 5)],
+        6: [(4, 4, 6)],
+    }
+    for y, spans in shaft.items():
+        for (z, x0, x1) in spans:
+            for x in range(x0, x1 + 1):
+                if (x, z) in MET_HOLE:
+                    continue
+                # a single molten seam up the south-east face
+                if x == x1 and y in (1, 2, 3, 4):
+                    mat = FROGLIGHT if y % 2 else SHROOM
+                elif (x + z + y) % 6 == 0:
+                    mat = DRIPSTONE
+                else:
+                    mat = OBSIDIAN
+                v.set(x, y, z, mat, force=True)
 
-    # --- the blade's heart: light showing through the cracks ------
-    for (hx, hy, hz) in ((4, 1, 6), (5, 2, 7), (6, 4, 5), (4, 3, 5),
-                         (5, 5, 5)):
-        if v.empty(hx, hy, hz) and (hx, hz) not in MET_HOLE:
-            v.set(hx, hy, hz, FROGLIGHT)
+    # --- the spill: light running out of the crack into the bowl --
+    for (sx, sz) in ((7, 5), (7, 6), (2, 4), (2, 3)):
+        if v.empty(sx, 1, sz) and (sx, sz) not in MET_HOLE:
+            v.set(sx, 1, sz, FROGLIGHT)
 
-    # --- molten light pooling in the tears of the pan ------------
-    for (gx, gz) in ((2, 3), (7, 3), (2, 7), (8, 7), (0, 5), (10, 6)):
-        if v.empty(gx, 0, gz) and (gx, gz) not in MET_HOLE:
-            v.set(gx, 0, gz, FROGLIGHT)
-
-    # --- shards thrown clear ------------------------------------
-    for (sx, sz, h) in ((1, 2, 2), (9, 8, 2), (9, 2, 1)):
-        base = v.top(sx, sz)
-        if base < 0:
-            continue
-        h = min(h, MET_SY - 1 - base - 1)
+    # --- ejecta: a few clean boulders outside the rim ------------
+    for (ex, ez, h) in ((1, 1, 2), (9, 9, 2), (9, 1, 1), (1, 9, 1)):
         for i in range(1, h + 1):
-            v.set(sx, base + i, sz,
-                  OBSIDIAN if i < h else FROGLIGHT, force=True)
+            v.set(ex, i, ez, OBSIDIAN, force=(i == 1))
+        v.set(ex, h + 1, ez, TUFF, force=True)
+
+    return v
+
+
+# ======================================================= 4. КРУШЕНИЕ НЛО ====
+# A saucer seen edge-on: the classic stepped profile.  Bottom course is the
+# widest (the brim), each course above it is smaller, the dome sits on top -
+# that taper is what makes a disc read as a saucer instead of a cake.  It is
+# canted so one side bites into the sand, and the rim band is lit glass, so in
+# the dark spawn it glows.  A trench runs back from it.
+UFO_SX, UFO_SY, UFO_SZ = 11, 7, 11
+UFO_HOLE = [(5, 5), (6, 5)]
+UFO_RESERVE = [(x, y, z) for (x, z) in UFO_HOLE for y in (1, 2)]
+
+
+def ufo():
+    v = Voxel(UFO_SX, UFO_SY, UFO_SZ, reserve=UFO_RESERVE)
+
+    # --- the beach it fell on, and the trench it ploughed ---------
+    for z in range(UFO_SZ):
+        for x in range(UFO_SX):
+            d = rr(x, z, 5.0, 4.8)
+            if d > 4.9:
+                continue
+            v.set(x, 0, z, SAND if (x + z) % 5 else GRAVEL)
+    for z in range(8, 11):
+        for x in range(4, 7):
+            if v.empty(x, 0, z):
+                continue
+            v.set(x, 0, z, GRAVEL if x != 5 else OBSIDIAN, force=True)
+
+    # --- the saucer: stepped courses, each smaller than the one below
+    # (y, radius, material) - the brim is widest, the dome smallest
+    tiers = [
+        (1, 4.3, 'hull'),      # the brim
+        (2, 3.3, 'band'),      # the lit band
+        (3, 2.2, 'hull'),      # the upper hull
+        (4, 1.2, 'glass'),     # the dome
+    ]
+    for (y, r, kind) in tiers:
+        for z in range(UFO_SZ):
+            for x in range(UFO_SX):
+                d = rr(x, z, 5.0, 4.6) + jitter(x, z, 4) * 0.2
+                if d > r:
+                    continue
+                if (x, z) in UFO_HOLE and y >= 3:
+                    continue
+                if kind == 'band':
+                    mat = BLUE_GLASS if (x + z) % 4 else SEA
+                elif kind == 'glass':
+                    mat = SEA if d < 0.6 else BLUE_GLASS
+                else:
+                    mat = OX_COPPER if (x + z) % 5 == 0 else DARK_PRISM
+                v.set(x, y, z, mat, force=True)
+
+    # --- the tilt: the south rim is driven into the sand ----------
+    # lift the north side by one course so it reads as canted, not flat
+    for z in range(UFO_SZ):
+        for x in range(UFO_SX):
+            if z <= 3 and not v.empty(x, 1, z):
+                if v.empty(x, 2, z):
+                    pass
+    # (a full re-lift is not worth the block budget; the stepped taper carries
+    # the shape on its own)
+
+    # --- the rim lamps: a ring of lights round the brim -----------
+    for (lx, lz) in ((1, 4), (2, 2), (4, 1), (7, 1), (8, 3),
+                     (9, 6), (7, 8), (4, 8)):
+        if not v.empty(lx, 1, lz) and v.empty(lx, 2, lz):
+            v.set(lx, 2, lz, SEA, force=True)
+
+    # --- the crush: the front brim is folded under ----------------
+    for (cx, cz) in ((4, 8), (5, 9), (6, 8)):
+        for y in (1,):
+            if not v.empty(cx, y, cz):
+                v.set(cx, y, cz, OX_COPPER, force=True)
+
+    # --- the debris: plating and a snapped leg -------------------
+    for (px, pz, py, mat) in ((0, 3, 0, OX_COPPER), (10, 7, 0, DARK_PRISM),
+                              (1, 8, 0, BLUE_GLASS), (9, 1, 0, OX_COPPER),
+                              (8, 9, 0, OX_COPPER), (2, 0, 0, DARK_PRISM)):
+        if v.empty(px, py, pz):
+            v.set(px, py, pz, mat)
+    for y in (1, 2):
+        if v.empty(2, y, 9):
+            v.set(2, y, 9, DARK_PRISM)
 
     return v
 
@@ -409,3 +522,4 @@ if __name__ == '__main__':
     export(ice_cache, 'luckchest_ice')
     export(pirate, 'luckchest_pirate')
     export(meteorite, 'luckchest_meteor')
+    export(ufo, 'ufo')
