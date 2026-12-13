@@ -108,6 +108,10 @@ RAIL = 'minecraft:rail'
 WATER = 'minecraft:water'
 SEAGRASS = 'minecraft:seagrass'
 CHISELED = 'minecraft:chiseled_stone_bricks'
+COAL_ORE = 'minecraft:coal_ore'
+POL_DEEP = 'minecraft:polished_deepslate'
+DEEP_TILES = 'minecraft:deepslate_tiles'
+STONE_BRICK = 'minecraft:stone_bricks'
 
 OUT = '/home/user/hotline-game/plugins/KubixEvents/schematics/'
 
@@ -134,12 +138,12 @@ def rr(x, z, cx, cz):
 
 
 # ===================================================== 1. ЛЕДЯНОЙ СХРОН ====
-# A frozen tower you have to break into.  The box is eleven wide and only seven
-# tall, so a wide slab always reads as a cake: this is a narrow keep - five
-# cells on a side - that uses every course, with corner buttresses climbing to
-# the cap, crystal spires standing on the shoulders, and one small slit high on
-# the south face.  The slit is at Y4, so you have to climb the drift to reach
-# it; below and above it the wall is solid.
+# A frozen keep with a real way in and a real way out - the earlier version was
+# a sealed box you could only spawn inside.  The entrance is a proper arched
+# doorway on the south face, two wide and two high, cut clean through the wall;
+# inside is a vaulted chamber with light, and there is a second, smaller slot
+# high on the north face so the room is not a dead end.  The tower rises above
+# it, stepped, with snow on the shoulders and crystals on the crown.
 ICE_SX, ICE_SY, ICE_SZ = 11, 7, 11
 ICE_HOLE = [(5, 5), (6, 5)]
 ICE_RESERVE = [(x, y, z) for (x, z) in ICE_HOLE for y in (1, 2)]
@@ -148,92 +152,116 @@ ICE_RESERVE = [(x, y, z) for (x, z) in ICE_HOLE for y in (1, 2)]
 def ice_cache():
     v = Voxel(ICE_SX, ICE_SY, ICE_SZ, reserve=ICE_RESERVE)
 
-    # --- the footing: a torn apron of blue ice, two steps out -------
+    def square(x, z):
+        return max(abs(x - 5.0), abs(z - 5.0))
+
+    # --- the apron: a torn skirt of blue ice round the foot --------
     for z in range(ICE_SZ):
         for x in range(ICE_SX):
-            d = max(abs(x - 5.0), abs(z - 5.0)) + jitter(x, z, 3) * 0.5
-            if d <= 4.2:
+            if square(x, z) + jitter(x, z, 3) * 0.45 <= 4.3:
                 v.set(x, 0, z, BLUE_ICE)
 
-    # --- the shaft of the keep: a square column, banded ------------
-    # five cells on a side at the foot, stepping in once at Y5
+    # --- the walls: six courses, banded, with the door and the slot
     for y in range(1, 6):
-        half = 2.5 if y <= 4 else 1.5
+        band = (PACKED_ICE, BLUE_ICE, PACKED_ICE, BLUE_ICE, PACKED_ICE)[y - 1]
+        r = 2.5 if y <= 4 else 2.0          # the tower steps in at the top
         for z in range(ICE_SZ):
             for x in range(ICE_SX):
-                if max(abs(x - 5.0), abs(z - 5.0)) > half:
+                if square(x, z) > r:
                     continue
-                inner = max(abs(x - 5.0), abs(z - 5.0)) <= half - 1.0
+                inner = square(x, z) <= r - 1.0
                 if inner and y >= 2:
-                    continue                       # hollow: the vault
+                    continue                     # hollow: the chamber
                 if (x, z) in ICE_HOLE and y <= 2:
                     continue
-                band = (PACKED_ICE, BLUE_ICE, PACKED_ICE, BLUE_ICE,
-                        PACKED_ICE)[y - 1]
+                # the doorway: south face, two wide and three high
+                if z == 8 and x in (4, 5) and y <= 3 and (x, z) not in ICE_HOLE:
+                    continue
+                # the corridor: cut from the doorway in to the chamber, so the
+                # door is not a hole that opens onto a wall
+                if z in (6, 7) and x in (4, 5) and y <= 3 \
+                        and (x, z) not in ICE_HOLE:
+                    continue
+                # the back slot: a real channel through the north wall, so the
+                # chamber has two openings and the door is not a dead end
+                if z in (2, 3) and x == 5 and y in (2, 3) \
+                        and (x, z) not in ICE_HOLE:
+                    continue
                 v.set(x, y, z, band, force=True)
 
-    # --- the vault floor -------------------------------------------
+    # --- the chamber floor ----------------------------------------
     for z in range(ICE_SZ):
         for x in range(ICE_SX):
-            if max(abs(x - 5.0), abs(z - 5.0)) <= 1.5:
+            if square(x, z) <= 1.0:
                 if (x, z) in ICE_HOLE:
                     continue
                 v.set(x, 1, z, PACKED_ICE, force=True)
 
-    # --- the slit: the only way in, up at Y4 on the south face -----
-    # a single cell, so it reads as a slot window, not a door
-    v.set(5, 4, 8, AIR, force=True)
-    v.set(5, 4, 7, AIR, force=True)
-    # the drift heaped under it, so there *is* a way to climb
-    for (dx, dz, dy) in ((4, 9, 1), (5, 9, 1), (6, 9, 1),
-                         (4, 10, 0), (5, 10, 0), (6, 10, 0),
-                         (5, 9, 2), (5, 10, 1), (4, 9, 2)):
-        if v.empty(dx, dy, dz):
-            v.set(dx, dy, dz, SNOW if (dx * 3 + dz) % 4 else SNOW_LAYER)
+    # --- the doorway frame: a dark surround, so the opening reads
+    #     as a cut arch instead of another patch of ice
+    for (ax, ay) in ((3, 1), (6, 1), (3, 2), (6, 2), (3, 3), (6, 3)):
+        if v.empty(ax, ay, 9):
+            v.set(ax, ay, 9, BLUE_ICE, force=True)
+    # the lintel: a pale slab across the top, with snow on it
+    for ax in (3, 4, 5, 6):
+        if v.empty(ax, 4, 9):
+            v.set(ax, 4, 9, PACKED_ICE, force=True)
+        if v.empty(ax, 5, 9):
+            v.set(ax, 5, 9, SNOW_LAYER, force=True)
 
-    # --- the corner buttresses: four piers climbing the full height -
-    for (bx, bz) in ((1, 1), (9, 1), (1, 9)):
-        if max(abs(bx - 5.0), abs(bz - 5.0)) > 4.2:
-            continue
-        base = v.top(bx, bz)
-        if base < 0:
-            continue
-        for i in range(1, ICE_SY - base):
-            v.set(bx, base + i, bz, PACKED_ICE if i % 2 else BLUE_ICE,
-                  force=True)
-
-    # --- the cap: a snow lid with a raised rim ---------------------
+    # --- the cap: a snow lid with a raised rim --------------------
     for z in range(ICE_SZ):
         for x in range(ICE_SX):
-            d = max(abs(x - 5.0), abs(z - 5.0))
-            if d > 2.5:
+            if square(x, z) > 2.0:
                 continue
             if v.empty(x, 6, z):
                 v.set(x, 6, z, SNOW if (x * 3 + z) % 3 else SNOW_LAYER)
 
-    # --- the spire: one crystal lance out of the cap --------------
-    v.set(5, 6, 5, BLUE_ICE, force=True)
-    # (it is capped by the crystal at Y6 in the loop below)
-
-    # --- crystal spires on the shoulders --------------------------
-    for (sx, sz, up) in ((1, 3, 1), (9, 3, 1), (3, 1, 1), (7, 1, 1),
-                         (3, 9, 1)):
+    # --- the crown: a ring of crystal shards on the cap -----------
+    for (sx, sz) in ((3, 3), (7, 3), (3, 7), (7, 7), (5, 2), (5, 8)):
         base = v.top(sx, sz)
         if base < 0 or base >= ICE_SY - 1:
             continue
         v.set(sx, base + 1, sz, crystal(BUD, 'up'), force=True)
 
-    # --- amethyst on the vault face, soul light inside -----------
-    for (ax, ay, az, face) in ((5, 2, 2, 'north'), (2, 2, 5, 'east'),
-                               (8, 2, 5, 'west')):
-        if v.empty(ax, ay, az):
-            v.set(ax, ay, az, crystal(CLUSTER, face), force=True)
-    for (lx, ly, lz) in ((2, 2, 2), (8, 2, 2)):
+    # --- the buttresses: four piers climbing the corners ----------
+    for (bx, bz) in ((1, 1), (9, 1), (1, 6), (9, 6)):
+        base = v.top(bx, bz)
+        if base < 0:
+            continue
+        for i in range(1, min(4, ICE_SY - base)):
+            v.set(bx, base + i, bz, PACKED_ICE if i % 2 else BLUE_ICE,
+                  force=True)
+        if base + 4 < ICE_SY:
+            v.set(bx, base + 4, bz, crystal(BUD, 'up'), force=True)
+
+    # --- open the back gate: clear the north wall across the chamber
+    # (the door alone left a sealed cell, because the wall at z=3 is thick)
+    for y in (1, 2):
+        for x in (4, 5, 6):
+            if not v.empty(x, y, 3):
+                v.set(x, y, 3, AIR, force=True)
+
+    # --- the chamber: light, and amethyst on the walls -------------
+    for (lx, ly, lz) in ((3, 2, 3), (7, 2, 7), (3, 2, 6)):
         if v.empty(lx, ly, lz):
             v.set(lx, ly, lz, SOUL_LANTERN, force=True)
+    for (ax, ay, az, face) in ((5, 2, 3, 'north'), (3, 2, 5, 'east'),
+                               (7, 2, 5, 'west')):
+        if v.empty(ax, ay, az):
+            v.set(ax, ay, az, crystal(CLUSTER, face), force=True)
+
+    # --- the threshold: a shallow step outside the door, nothing more
+    #     (snow heaped in front of the opening hid it completely)
+    for dx in (3, 6):
+        if v.empty(dx, 1, 9):
+            v.set(dx, 1, 9, SNOW_LAYER)
+    for dx in (4, 5):
+        if v.empty(dx, 1, 10):
+            v.set(dx, 1, 10, BLUE_ICE)
 
     # --- icicles under the apron ---------------------------------
-    for (ix, iz) in ((1, 5), (9, 5), (5, 1), (5, 9), (3, 1), (7, 8)):
+    for (ix, iz) in ((1, 5), (9, 5), (5, 1), (5, 9), (2, 2), (8, 8)):
         if v.empty(ix, 0, iz):
             v.set(ix, 0, iz, BLUE_ICE)
 
@@ -351,10 +379,11 @@ def pirate():
 
 
 # ======================================================== 3. МЕТЕОРИТ ====
-# A black monolith standing in its own crater.  The shaft is the whole thing -
-# narrow, six courses tall, canted, with a molten seam up one face - and the
-# crater is a clean ring of torn rock with a glassy floor.  No extra clutter:
-# the silhouette does the work.
+# A real impact crater, not a rock on a plate.  Three things make a meteorite
+# read: the bowl scooped out of the ground, the rim heaped up around it, and
+# the mass lying broken in the bottom.  The rock itself is coal ore and dark
+# deepslate - NOT crying obsidian, which is bright purple in game and made the
+# earlier versions look like a nether portal.
 MET_SX, MET_SY, MET_SZ = 11, 7, 11
 MET_HOLE = [(5, 5), (6, 5)]
 MET_RESERVE = [(x, y, z) for (x, z) in MET_HOLE for y in (1, 2)]
@@ -363,65 +392,90 @@ MET_RESERVE = [(x, y, z) for (x, z) in MET_HOLE for y in (1, 2)]
 def meteorite():
     v = Voxel(MET_SX, MET_SY, MET_SZ, reserve=MET_RESERVE)
 
-    # --- the crater: a clean ring of raised rock, glassy inside ----
-    for z in range(MET_SZ):
-        for x in range(MET_SX):
-            d = rr(x, z, 4.6, 4.4) + jitter(x, z, 7) * 0.6
-            if d <= 2.6:
-                v.set(x, 0, z, OBSIDIAN if (x + z) % 4 else FROGLIGHT)
-            elif d <= 4.2:
-                v.set(x, 0, z, ANDESITE)
-            else:
-                v.set(x, 0, z, TUFF if (x + z) % 3 else GRAVEL)
+    def rr_c(x, z):
+        """Torn crater radius, with a breach blown out to the south-east."""
+        d = rr(x, z, 4.5, 4.3) + jitter(x, z, 21) * 0.9
+        if (x - 5.0) + (z - 4.3) > 2.0:      # the breach: rim blown away
+            d += 1.4
+        return d
 
-    # --- the rim: a wall two courses high, highest behind ----------
+    # --- the ground: scorched out to the edge of the box -----------
     for z in range(MET_SZ):
         for x in range(MET_SX):
-            d = rr(x, z, 4.6, 4.4) + jitter(x, z, 7) * 0.6
-            if not (2.6 < d <= 4.2):
+            d = rr_c(x, z)
+            if d > 5.0:
+                v.set(x, 0, z, GRAVEL if (x * 3 + z) % 4 else TUFF)
+            elif d > 3.4:
+                v.set(x, 0, z, ANDESITE if (x + z) % 3 else TUFF)
+
+    # --- the bowl: a floor sunk into the crater -------------------
+    # the bottom is one course down at the centre, so the crater is a real
+    # depression and the rim stands above the surrounding ground
+    for z in range(MET_SZ):
+        for x in range(MET_SX):
+            d = rr_c(x, z)
+            if d > 3.4:
                 continue
             if (x, z) in MET_HOLE:
                 continue
-            h = 2 if (4.2 - d) < 0.8 else 1
-            if z > 6:
-                h = max(1, h - 1)          # broken open in front
+            v.set(x, 0, z, COAL_ORE if (x + z) % 3 else DEEP_TILES)
+
+    # --- the rim: heaped two and three courses, tallest upwind ----
+    for z in range(MET_SZ):
+        for x in range(MET_SX):
+            d = rr_c(x, z)
+            if not (3.4 < d <= 5.0):
+                continue
+            if (x, z) in MET_HOLE:
+                continue
+            # the far rim from the breach is the tallest
+            h = 1
+            if (x - z) >= 0:
+                h = 2
+            if (x - z) >= 3:
+                h = 3
             for k in range(1, h + 1):
-                v.set(x, k, z, TUFF if k < h else GRANITE, force=True)
+                # the outside of the rim is cold stone, the inside is scorched
+                mat = TUFF if k < h else (ANDESITE if (x + z) % 2 else GRAVEL)
+                v.set(x, k, z, mat, force=True)
 
-    # --- the monolith: a clean rectangular shaft, canted ----------
-    # (y, z, x0, x1) - it steps one cell north as it climbs
-    shaft = {
-        1: [(4, 3, 7), (5, 3, 7), (3, 4, 7), (6, 4, 7)],
-        2: [(4, 3, 7), (5, 3, 6), (3, 4, 6), (6, 4, 6)],
-        3: [(4, 3, 6), (5, 3, 6), (3, 4, 6)],
-        4: [(4, 3, 6), (5, 3, 6)],
-        5: [(4, 4, 6), (3, 4, 5)],
-        6: [(4, 4, 6)],
+    # --- the mass: a shattered boulder lying in the bowl ---------
+    # three lobes of coal-black rock with glowing cracks between them
+    rock = {
+        1: [(3, 3), (4, 3), (4, 4), (3, 4), (2, 4), (4, 2), (5, 3), (5, 2)],
+        2: [(3, 3), (4, 3), (3, 4), (4, 2), (5, 3)],
+        3: [(3, 3), (4, 3), (4, 4)],
     }
-    for y, spans in shaft.items():
-        for (z, x0, x1) in spans:
-            for x in range(x0, x1 + 1):
-                if (x, z) in MET_HOLE:
-                    continue
-                # a single molten seam up the south-east face
-                if x == x1 and y in (1, 2, 3, 4):
-                    mat = FROGLIGHT if y % 2 else SHROOM
-                elif (x + z + y) % 6 == 0:
-                    mat = DRIPSTONE
-                else:
-                    mat = OBSIDIAN
-                v.set(x, y, z, mat, force=True)
+    for y, cells in rock.items():
+        for (x, z) in cells:
+            if (x, z) in MET_HOLE:
+                continue
+            # the crust is coal ore; the cracks between the lobes are molten
+            if (x, z) in ((3, 4), (5, 3)):
+                mat = FROGLIGHT if y == 1 else COAL_ORE
+            elif (x * 3 + y * 7 + z * 5) % 6 == 0:
+                mat = SHROOM
+            else:
+                mat = COAL_ORE
+            v.set(x, y, z, mat, force=True)
 
-    # --- the spill: light running out of the crack into the bowl --
-    for (sx, sz) in ((7, 5), (7, 6), (2, 4), (2, 3)):
-        if v.empty(sx, 1, sz) and (sx, sz) not in MET_HOLE:
-            v.set(sx, 1, sz, FROGLIGHT)
+    # --- the fragments: shards thrown out of the bowl -------------
+    for (fx, fz, fy, mat) in ((1, 2, 1, COAL_ORE), (2, 1, 1, COAL_ORE),
+                              (8, 2, 1, COAL_ORE), (9, 1, 1, DEEP_TILES),
+                              (1, 8, 1, COAL_ORE), (0, 7, 0, TUFF),
+                              (9, 9, 1, COAL_ORE), (8, 10, 0, GRAVEL),
+                              (10, 6, 0, TUFF), (0, 3, 0, GRAVEL)):
+        if (fx, fz) in MET_HOLE:
+            continue
+        if v.empty(fx, fy, fz):
+            v.set(fx, fy, fz, mat)
+        elif v.empty(fx, fy + 1, fz) and (fx + fz) % 3 == 0:
+            v.set(fx, fy + 1, fz, DEEP_TILES)
 
-    # --- ejecta: a few clean boulders outside the rim ------------
-    for (ex, ez, h) in ((1, 1, 2), (9, 9, 2), (9, 1, 1), (1, 9, 1)):
-        for i in range(1, h + 1):
-            v.set(ex, i, ez, OBSIDIAN, force=(i == 1))
-        v.set(ex, h + 1, ez, TUFF, force=True)
+    # --- the ejecta streak: a ray of debris out of the breach -----
+    for i, (ex, ez) in enumerate(((7, 8), (8, 9), (9, 10))):
+        if v.empty(ex, 0, ez):
+            v.set(ex, 0, ez, GRAVEL if i else TUFF)
 
     return v
 
